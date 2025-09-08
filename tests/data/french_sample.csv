@@ -1,0 +1,12 @@
+SYNTHETIC TEST FIXTURE in the layout of the Ken French industry files. Not real data.
+
+  Average Value Weighted Returns -- Daily
+,Agric,Food ,Soda
+20200130,   1.00,  -2.00, -99.99
+20200131,   2.00,   1.00, -99.99
+20200203,  -1.00,   0.50,   3.00
+20200228,   0.00,   0.00,   1.00
+
+  Average Equal Weighted Returns -- Daily
+,Agric,Food ,Soda
+20200130,   9.00,   9.00, -999

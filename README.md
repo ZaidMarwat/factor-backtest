@@ -1,0 +1,16 @@
+# factor-backtest
+
+Backtesting industry momentum on 100 years of US industry returns, with the research
+hygiene that separates a real effect from a backtest artifact.
+
+Work in progress. So far: the data layer (download with provenance, parsing, monthly
+compounding).
+
+Data: Kenneth R. French Data Library, 49 Industry Portfolios (daily). Not redistributed
+here. `make data` downloads it and records the file's SHA-256 in `data/raw/SOURCE.txt`.
+
+```bash
+pip install -r requirements.txt
+make test
+make data && make summary
+```
