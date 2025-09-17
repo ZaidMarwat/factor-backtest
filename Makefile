@@ -1,5 +1,5 @@
 PYTHON ?= python3
-.PHONY: test data summary run
+.PHONY: test data summary run grid
 test:
 	$(PYTHON) -m pytest -q
 data:
@@ -8,3 +8,5 @@ summary:
 	$(PYTHON) -m fbt.data summary
 run:
 	$(PYTHON) -m fbt.cli run
+grid:
+	$(PYTHON) -m fbt.cli grid

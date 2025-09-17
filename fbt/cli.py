@@ -6,9 +6,12 @@ from __future__ import annotations
 
 import argparse
 
+import numpy as np
 import pandas as pd
 
-from . import data, engine, metrics, strategies
+import itertools
+
+from . import data, engine, inference, metrics, strategies
 
 
 def fmt_row(name: str, s: dict) -> str:
@@ -34,6 +37,42 @@ def cmd_run(args) -> None:
             print(f"<!-- {name}: {res.missing_held} held asset-months had a missing next return -->")
 
 
+GRID = list(itertools.product((3, 6, 9, 12), (0, 1), (5, 10)))  # lookback, skip, n
+
+
+def cmd_grid(args) -> None:
+    """Every momentum configuration we tried, with HAC t-stats, bootstrap CIs, and the
+    deflated Sharpe ratio of the best one given that all 16 were tried."""
+    monthly = data.to_monthly(data.load_industries())
+    rows, nets = [], {}
+    for lb, sk, n in GRID:
+        res = engine.run(monthly, strategies.momentum(lb, sk, n), cost_bps=args.cost_bps,
+                         warmup=12, start=args.start, end=args.end)
+        r = res.net
+        nets[(lb, sk, n)] = r
+        lo, hi = inference.sharpe_ci(r, n_boot=args.n_boot, seed=1)
+        rows.append((lb, sk, n, metrics.sharpe(r), lo, hi, inference.newey_west_tstat(r),
+                     100 * metrics.annualized_mean(r), res.turnover.mean()))
+    first = next(iter(nets.values()))
+    print(f"{len(GRID)} long-short momentum configurations, net of {args.cost_bps} bps, "
+          f"{first.index[0]:%Y-%m} .. {first.index[-1]:%Y-%m} ({len(first)} months)\n")
+    print("| lookback | skip | n per leg | ann. mean | Sharpe | 95% CI (block bootstrap) | NW t-stat | turnover/mo |")
+    print("|---|---|---|---|---|---|---|---|")
+    for lb, sk, n, sr, lo, hi, t, mu, tv in rows:
+        print(f"| {lb} | {sk} | {n} | {mu:.2f}% | {sr:.2f} | [{lo:.2f}, {hi:.2f}] | {t:.2f} | {tv:.2f} |")
+    srs = {k: inference.per_period_sharpe(v) for k, v in nets.items()}
+    best = max(srs, key=srs.get)
+    var_sr = float(np.var(list(srs.values()), ddof=1))
+    dsr = inference.deflated_sharpe(nets[best], len(GRID), var_sr)
+    naive = inference.deflated_sharpe(nets[best], 1, 0.0)
+    sr0 = inference.expected_max_sharpe(len(GRID), var_sr) * np.sqrt(12)
+    print(f"\nBest by Sharpe: lookback {best[0]}, skip {best[1]}, n {best[2]} "
+          f"(annualized Sharpe {srs[best] * np.sqrt(12):.2f}).")
+    print(f"Expected best annualized Sharpe from {len(GRID)} tries if all were truly zero: {sr0:.2f}.")
+    print(f"Probabilistic Sharpe (as if only this one was tried): {naive:.3f}. "
+          f"Deflated Sharpe (accounting for {len(GRID)} tries): {dsr:.3f}.")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -41,8 +80,13 @@ def main() -> None:
     r.add_argument("--cost-bps", type=float, default=10.0)
     r.add_argument("--start")
     r.add_argument("--end")
+    g = sub.add_parser("grid")
+    g.add_argument("--cost-bps", type=float, default=10.0)
+    g.add_argument("--start")
+    g.add_argument("--end")
+    g.add_argument("--n-boot", type=int, default=1000)
     args = ap.parse_args()
-    {"run": cmd_run}[args.cmd](args)
+    {"run": cmd_run, "grid": cmd_grid}[args.cmd](args)
 
 
 if __name__ == "__main__":
