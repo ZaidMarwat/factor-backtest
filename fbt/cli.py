@@ -11,7 +11,7 @@ import pandas as pd
 
 import itertools
 
-from . import data, engine, inference, metrics, strategies
+from . import data, engine, inference, metrics, robustness, strategies
 
 
 def fmt_row(name: str, s: dict) -> str:
@@ -73,6 +73,46 @@ def cmd_grid(args) -> None:
           f"Deflated Sharpe (accounting for {len(GRID)} tries): {dsr:.3f}.")
 
 
+def cmd_robust(args) -> None:
+    monthly = data.to_monthly(data.load_industries())
+    gross, turn = {}, {}
+    for cfg in GRID:
+        res = engine.run(monthly, strategies.momentum(*cfg), cost_bps=0.0, warmup=12)
+        gross[cfg], turn[cfg] = res.gross, res.turnover
+    net = {k: gross[k] - args.cost_bps / 1e4 * turn[k] for k in GRID}
+    fixed = net[(12, 1, 10)]
+
+    print(f"### Walk-forward selection (expanding window, refit every 12 months, net {args.cost_bps} bps)\n")
+    oos, chosen = robustness.walk_forward(net, min_history=120, refit_every=12)
+    same = fixed.loc[oos.index]
+    print("| series | period | Sharpe | NW t | ann. mean |")
+    print("|---|---|---|---|---|")
+    for name, r in (("walk-forward pick (out of sample)", oos), ("fixed 12-1, n=10 (textbook choice)", same)):
+        print(f"| {name} | {r.index[0]:%Y-%m} .. {r.index[-1]:%Y-%m} | {metrics.sharpe(r):.2f} | "
+              f"{inference.newey_west_tstat(r):.2f} | {100 * metrics.annualized_mean(r):.2f}% |")
+    counts = chosen.map(lambda c: f"{c[0]}-{c[1]}, n={c[2]}").value_counts()
+    print("\nConfigurations chosen (months held): " + ", ".join(f"{k} ({v})" for k, v in counts.items()))
+
+    print("\n### Subperiods, fixed 12-1, n=10, net\n")
+    print("| period | months | Sharpe | NW t | ann. mean | max DD | worst month |")
+    print("|---|---|---|---|---|---|---|")
+    for label, r in robustness.subperiods(fixed, ["1946", "1990", "2010"]):
+        print(f"| {label} | {len(r)} | {metrics.sharpe(r):.2f} | {inference.newey_west_tstat(r):.2f} | "
+              f"{100 * metrics.annualized_mean(r):.2f}% | {100 * metrics.max_drawdown(r):.1f}% | "
+              f"{100 * r.min():.1f}% ({r.idxmin():%Y-%m}) |")
+
+    print("\n### Cost sensitivity, fixed 12-1, n=10, full sample\n")
+    print("| cost, bps per unit turnover | Sharpe | ann. mean |")
+    print("|---|---|---|")
+    for c in (0, 10, 25, 50, 100):
+        r = gross[(12, 1, 10)] - c / 1e4 * turn[(12, 1, 10)]
+        print(f"| {c} | {metrics.sharpe(r):.2f} | {100 * metrics.annualized_mean(r):.2f}% |")
+    tv = turn[(12, 1, 10)].mean()
+    be = gross[(12, 1, 10)].mean() / tv * 1e4
+    print(f"\nBreak-even cost (net mean = 0): {be:.0f} bps per unit of turnover "
+          f"(turnover {tv:.2f}/month).")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -85,8 +125,10 @@ def main() -> None:
     g.add_argument("--start")
     g.add_argument("--end")
     g.add_argument("--n-boot", type=int, default=1000)
+    rb = sub.add_parser("robust")
+    rb.add_argument("--cost-bps", type=float, default=10.0)
     args = ap.parse_args()
-    {"run": cmd_run, "grid": cmd_grid}[args.cmd](args)
+    {"run": cmd_run, "grid": cmd_grid, "robust": cmd_robust}[args.cmd](args)
 
 
 if __name__ == "__main__":
