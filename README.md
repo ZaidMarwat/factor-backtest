@@ -10,7 +10,7 @@ applied to the same month's returns. Strategies: equal-weight benchmark and 12-1
 momentum (Moskowitz & Grinblatt, 1999), long-short and long-only. `make run` prints the table. `make grid` runs 16 momentum
 configurations with Newey-West t-stats, block-bootstrap Sharpe CIs and the deflated Sharpe
 ratio of the best one. `make robust` adds walk-forward parameter selection, subperiods
-and cost sensitivity.
+and cost sensitivity. `make report` writes `results/report.md` and two figures.
 
 Data: Kenneth R. French Data Library, 49 Industry Portfolios (daily). Not redistributed
 here. `make data` downloads it and records the file's SHA-256 in `data/raw/SOURCE.txt`.

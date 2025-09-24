@@ -1,5 +1,5 @@
 PYTHON ?= python3
-.PHONY: test data summary run grid robust
+.PHONY: test data summary run grid robust report
 test:
 	$(PYTHON) -m pytest -q
 data:
@@ -12,3 +12,5 @@ grid:
 	$(PYTHON) -m fbt.cli grid
 robust:
 	$(PYTHON) -m fbt.cli robust
+report:
+	$(PYTHON) -m fbt.report
